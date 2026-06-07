@@ -4,6 +4,7 @@ import os
 import re
 import json
 import sys
+import requests
 import xml.etree.ElementTree as ET
 
 def log(msg):
@@ -12,61 +13,76 @@ def log(msg):
 
 def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tech=False):
     log(f"Starting scan: target={target}, type={scan_type}, ports={ports}, detect_tech={detect_tech}")
-    
+
     if not re.match(r'^[a-zA-Z0-9\.\-]+$', target):
         return {"error": "Invalid target format"}
 
-    # Quick scan (top 100 ports, fast)
+    # First, check if host is reachable via ping or HTTP (simple)
+    is_reachable = False
+    try:
+        response = requests.get(f"http://{target}", timeout=5)
+        if response.status_code < 500:
+            is_reachable = True
+            log(f"Host {target} is reachable via HTTP (status {response.status_code})")
+    except:
+        pass
+    if not is_reachable:
+        try:
+            response = requests.get(f"https://{target}", timeout=5)
+            if response.status_code < 500:
+                is_reachable = True
+                log(f"Host {target} is reachable via HTTPS (status {response.status_code})")
+        except:
+            pass
+
+    # Build nmap command with -Pn to skip host discovery
     if scan_type == "quick":
-        cmd = ["nmap", "-sT", "-F", "-T4", target]
-        log(f"Running quick scan command: {' '.join(cmd)}")
-        result = run_nmap_and_parse(cmd, target)
+        cmd = ["nmap", "-sT", "-Pn", "-F", "-T4", target]
     else:
         cmd = ["nmap"]
         if scan_type == "udp":
             cmd.append("-sU")
         else:
-            cmd.append("-sT")   # Force TCP Connect
-        cmd.extend(["-p", ports])
-        cmd.append("-T4")
+            cmd.append("-sT")
+        cmd.extend(["-Pn", "-p", ports, "-T4", target])
 
-        with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as tmp:
-            xml_output = tmp.name
-        cmd.extend(["-oX", xml_output])
-        cmd.append(target)
-        log(f"Running scan command: {' '.join(cmd)}")
-        
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-            log(f"Scan completed with return code {proc.returncode}")
-            if proc.stderr:
-                log(f"Nmap stderr: {proc.stderr[:500]}")
-        except subprocess.TimeoutExpired:
-            log("Scan timed out")
-            return {"error": "Scan timed out after 90s. Try Quick Scan or smaller port range."}
-        except Exception as e:
-            log(f"Subprocess error: {str(e)}")
-            return {"error": f"Subprocess error: {str(e)}"}
-        result = parse_nmap_output(xml_output, target)
+    log(f"Running command: {' '.join(cmd)}")
 
-    if detect_tech and "error" not in result and result.get("status") == "up":
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as tmp:
+        xml_output = tmp.name
+    cmd.extend(["-oX", xml_output])
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        log(f"Nmap return code: {proc.returncode}")
+        if proc.stderr:
+            log(f"Nmap stderr: {proc.stderr[:500]}")
+    except subprocess.TimeoutExpired:
+        log("Nmap timed out")
+        return {"error": "Scan timed out after 90s. Try Quick Scan or smaller port range."}
+    except Exception as e:
+        log(f"Subprocess error: {str(e)}")
+        return {"error": f"Subprocess error: {str(e)}"}
+
+    # Parse XML
+    result = parse_nmap_output(xml_output, target)
+
+    # If Nmap found no open ports but host is reachable via HTTP, still set status to up
+    if result.get("status") == "down" and is_reachable:
+        result["status"] = "up"
+        result["ports"] = []  # keep empty but host is up
+        result["summary"]["open"] = 0
+        log("Host is reachable via HTTP/HTTPS, overriding Nmap's 'down' status.")
+
+    # Technology detection
+    if detect_tech and result.get("status") == "up":
         tech = detect_technologies(target)
         result["technologies"] = tech
     else:
         result["technologies"] = None
 
-    log(f"Scan result: open ports={result['summary']['open']}, status={result['status']}")
+    log(f"Final result: status={result['status']}, open_ports={result['summary']['open']}")
     return result
-
-def run_nmap_and_parse(cmd, target):
-    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as tmp:
-        xml_output = tmp.name
-    cmd.extend(["-oX", xml_output])
-    try:
-        subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    except:
-        pass
-    return parse_nmap_output(xml_output, target)
 
 def parse_nmap_output(xml_output, target):
     if not os.path.exists(xml_output):
@@ -80,8 +96,10 @@ def parse_nmap_output(xml_output, target):
         root = ET.fromstring(xml_content)
         return parse_nmap_xml(root, target)
     except ET.ParseError as e:
+        log(f"XML parse error: {str(e)}")
         return {"error": f"XML error: {str(e)}"}
     except Exception as e:
+        log(f"Unexpected error: {str(e)}")
         return {"error": f"Unexpected: {str(e)}"}
 
 def parse_nmap_xml(root, target):
@@ -104,6 +122,7 @@ def parse_nmap_xml(root, target):
     if status_elem is not None:
         result["status"] = status_elem.get("state", "unknown")
 
+    # If status is "up" but no ports, we still keep it up
     for port_elem in host_elem.findall("ports/port"):
         port_id = int(port_elem.get("portid"))
         protocol = port_elem.get("protocol")
@@ -146,6 +165,7 @@ def detect_technologies(target):
     else:
         url = target
     try:
+        # Try whatweb first
         cmd = ["whatweb", "--json", url]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         if result.returncode == 0 and result.stdout:
