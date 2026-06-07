@@ -131,5 +131,48 @@ def api_stats():
     stats = get_scan_stats(session['user_id'])
     return jsonify(stats)
 
+@app.route('/debug/nmap')
+def debug_nmap():
+    if 'user_id' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    
+    import subprocess
+    import os
+    
+    # Check nmap binary
+    nmap_path = subprocess.run(["which", "nmap"], capture_output=True, text=True).stdout.strip()
+    
+    # Run version
+    try:
+        version = subprocess.run(["nmap", "--version"], capture_output=True, text=True, timeout=5)
+        version_ok = version.returncode == 0
+        version_out = version.stdout[:300] if version_ok else version.stderr[:300]
+    except Exception as e:
+        version_ok = False
+        version_out = str(e)
+    
+    # Test simple TCP connect scan on scanme.nmap.org port 80
+    test_cmd = ["nmap", "-sT", "-p", "80", "scanme.nmap.org"]
+    try:
+        test = subprocess.run(test_cmd, capture_output=True, text=True, timeout=30)
+        test_output = test.stdout
+        test_error = test.stderr
+        test_has_open = "open" in test_output and "80/tcp open" in test_output
+    except Exception as e:
+        test_output = str(e)
+        test_error = ""
+        test_has_open = False
+    
+    return jsonify({
+        "nmap_path": nmap_path,
+        "version_ok": version_ok,
+        "version_output": version_out,
+        "test_command": " ".join(test_cmd),
+        "test_exit_code": test.returncode if 'test' in locals() else None,
+        "test_stdout": test_output[:1000] if 'test_output' in locals() else "",
+        "test_stderr": test_error[:500] if test_error else "",
+        "test_found_open_80": test_has_open if 'test_has_open' in locals() else False
+    })
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, threaded=True)

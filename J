@@ -1,0 +1,12 @@
+# Nmap 7.99 scan initiated Sat Jun  6 15:10:54 2026 as: nmap -sS -p 1-1000 -oJ C:\\Users\\ashta\\AppData\\Local\\Temp\\tmp2btf8bcw.json scanme.nmap.org
+Failed to resolve "C:\Users\ashta\AppData\Local\Temp\tmp2btf8bcw.json".
+Nmap scan report for scanme.nmap.org (45.33.32.156)
+Host is up (0.39s latency).
+Other addresses for scanme.nmap.org (not scanned): 2600:3c01::f03c:91ff:fe18:bb2f
+Not shown: 997 closed tcp ports (reset)
+PORT   STATE    SERVICE
+22/tcp open     ssh
+25/tcp filtered smtp
+80/tcp open     http
+
+# Nmap done at Sat Jun  6 15:11:25 2026 -- 1 IP address (1 host up) scanned in 31.20 seconds

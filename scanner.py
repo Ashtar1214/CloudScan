@@ -10,18 +10,18 @@ def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tec
     if not re.match(r'^[a-zA-Z0-9\.\-]+$', target):
         return {"error": "Invalid target format"}
 
-    # Quick scan (top 100 ports, fast)
+    # Quick scan (top ports, fast)
     if scan_type == "quick":
-        cmd = ["nmap", "-F", "-T4", target]
+        # Use -sT (TCP connect) instead of default -sS
+        cmd = ["nmap", "-sT", "-F", "-T4", target]
         result = run_nmap_and_parse(cmd, target)
     else:
         cmd = ["nmap"]
-        technique_map = {
-            "syn": "-sS", "connect": "-sT", "udp": "-sU",
-            "ack": "-sA", "window": "-sW", "maimon": "-sM"
-        }
-        technique = technique_map.get(scan_type, "-sS")
-        cmd.append(technique)
+        # Force TCP connect scan (-sT) for all except UDP
+        if scan_type == "udp":
+            cmd.append("-sU")
+        else:
+            cmd.append("-sT")   # TCP connect works everywhere
         cmd.extend(["-p", ports])
         cmd.append("-T4")
 
@@ -65,7 +65,7 @@ def parse_nmap_output(xml_output, target):
             xml_content = f.read()
         os.unlink(xml_output)
         if not xml_content.strip():
-            return {"error": "Empty output. Host may be down."}
+            return {"error": "Empty output. Host may be down or filtered."}
         root = ET.fromstring(xml_content)
         return parse_nmap_xml(root, target)
     except ET.ParseError as e:
@@ -129,15 +129,13 @@ def parse_nmap_xml(root, target):
     return result
 
 def detect_technologies(target):
-    """Use whatweb (fast) + fallback to HTTP headers."""
     tech = {"web_server": None, "language": None, "cms": None, "frameworks": []}
-    # Ensure target has scheme
     if not target.startswith(("http://", "https://")):
         url = "http://" + target
     else:
         url = target
 
-    # Try whatweb if available
+    # Try whatweb (if installed)
     try:
         cmd = ["whatweb", "--json", url]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
@@ -148,11 +146,11 @@ def detect_technologies(target):
                 for name, info in plugins.items():
                     name_lower = name.lower()
                     version = info.get('version', [''])[0] if info.get('version') else ''
-                    if "server" in name_lower or "nginx" in name_lower or "apache" in name_lower or "iis" in name_lower:
+                    if any(x in name_lower for x in ("server","nginx","apache","iis")):
                         tech["web_server"] = f"{name} {version}".strip()
                     elif "php" in name_lower:
                         tech["language"] = f"PHP {version}".strip()
-                    elif "asp" in name_lower or "asp.net" in name_lower:
+                    elif "asp" in name_lower:
                         tech["language"] = "ASP.NET"
                     elif "node" in name_lower:
                         tech["language"] = "Node.js"
@@ -162,34 +160,10 @@ def detect_technologies(target):
                         tech["cms"] = f"Joomla {version}".strip()
                     elif "drupal" in name_lower:
                         tech["cms"] = f"Drupal {version}".strip()
-                    elif "laravel" in name_lower:
-                        tech["frameworks"].append("Laravel")
-                    elif "django" in name_lower:
-                        tech["frameworks"].append("Django")
-                    elif "react" in name_lower:
-                        tech["frameworks"].append("React")
+                    elif name_lower in ("laravel","django","react"):
+                        tech["frameworks"].append(name)
     except Exception:
-        # Fallback: try to get headers manually
-        try:
-            response = requests.get(url, timeout=10, allow_redirects=True)
-            server = response.headers.get("Server", "")
-            if server:
-                tech["web_server"] = server
-            # Simple language detection from headers or content
-            content_type = response.headers.get("Content-Type", "")
-            if "php" in content_type or ".php" in response.text[:500]:
-                tech["language"] = "PHP"
-            elif "aspx" in response.text[:500]:
-                tech["language"] = "ASP.NET"
-            elif response.headers.get("X-Powered-By"):
-                tech["language"] = response.headers.get("X-Powered-By")
-        except:
-            pass
-
-    # Clean up empty values
-    for k in list(tech.keys()):
-        if not tech[k]:
-            tech[k] = None
+        pass
     return tech
 
 def get_port_explanation(port, service):
