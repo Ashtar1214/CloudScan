@@ -3,25 +3,30 @@ import tempfile
 import os
 import re
 import json
-import requests
+import sys
 import xml.etree.ElementTree as ET
 
+def log(msg):
+    sys.stderr.write(f"[SCANNER] {msg}\n")
+    sys.stderr.flush()
+
 def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tech=False):
+    log(f"Starting scan: target={target}, type={scan_type}, ports={ports}, detect_tech={detect_tech}")
+    
     if not re.match(r'^[a-zA-Z0-9\.\-]+$', target):
         return {"error": "Invalid target format"}
 
-    # Quick scan (top ports, fast)
+    # Quick scan (top 100 ports, fast)
     if scan_type == "quick":
-        # Use -sT (TCP connect) instead of default -sS
         cmd = ["nmap", "-sT", "-F", "-T4", target]
+        log(f"Running quick scan command: {' '.join(cmd)}")
         result = run_nmap_and_parse(cmd, target)
     else:
         cmd = ["nmap"]
-        # Force TCP connect scan (-sT) for all except UDP
         if scan_type == "udp":
             cmd.append("-sU")
         else:
-            cmd.append("-sT")   # TCP connect works everywhere
+            cmd.append("-sT")   # Force TCP Connect
         cmd.extend(["-p", ports])
         cmd.append("-T4")
 
@@ -29,22 +34,28 @@ def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tec
             xml_output = tmp.name
         cmd.extend(["-oX", xml_output])
         cmd.append(target)
-
+        log(f"Running scan command: {' '.join(cmd)}")
+        
         try:
-            subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+            log(f"Scan completed with return code {proc.returncode}")
+            if proc.stderr:
+                log(f"Nmap stderr: {proc.stderr[:500]}")
         except subprocess.TimeoutExpired:
+            log("Scan timed out")
             return {"error": "Scan timed out after 90s. Try Quick Scan or smaller port range."}
         except Exception as e:
+            log(f"Subprocess error: {str(e)}")
             return {"error": f"Subprocess error: {str(e)}"}
         result = parse_nmap_output(xml_output, target)
 
-    # Technology detection (if requested and host is up)
     if detect_tech and "error" not in result and result.get("status") == "up":
         tech = detect_technologies(target)
         result["technologies"] = tech
     else:
         result["technologies"] = None
 
+    log(f"Scan result: open ports={result['summary']['open']}, status={result['status']}")
     return result
 
 def run_nmap_and_parse(cmd, target):
@@ -134,8 +145,6 @@ def detect_technologies(target):
         url = "http://" + target
     else:
         url = target
-
-    # Try whatweb (if installed)
     try:
         cmd = ["whatweb", "--json", url]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
