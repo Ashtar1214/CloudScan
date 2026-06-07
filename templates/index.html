@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudScan Pro | Enterprise Cloud Scanner</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <i class="fas fa-cloud-upload-alt"></i>
+                <span>CloudScan</span>
+            </div>
+            <div class="user-info" id="userInfo">
+                <i class="fas fa-user-circle"></i>
+                <span id="usernameDisplay">Guest</span>
+                <button id="logoutBtn" class="logout-btn"><i class="fas fa-sign-out-alt"></i></button>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" data-view="scanner"><i class="fas fa-terminal"></i> Scanner</a>
+                <a href="#" class="nav-item" data-view="history"><i class="fas fa-history"></i> Scan History</a>
+                <a href="#" class="nav-item" data-view="docs"><i class="fas fa-book"></i> Documentation</a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="cloud-badge">☁️ Elastic • Reliable • Pooling</div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="top-bar">
+                <button id="menuToggle" class="menu-toggle"><i class="fas fa-bars"></i></button>
+                <h2 id="pageTitle">Network Scanner</h2>
+            </div>
+
+            <!-- Scanner View -->
+            <div id="scannerView" class="view active">
+                <div class="scan-card">
+                    <div class="card-header">
+                        <i class="fas fa-rocket"></i>
+                        <h3>New Cloud Scan</h3>
+                    </div>
+                    <div class="scan-form">
+                        <div class="form-group full-width">
+                            <label><i class="fas fa-crosshairs"></i> Target (IP or domain)</label>
+                            <input type="text" id="target" placeholder="scanme.nmap.org">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Scan Technique</label>
+                                <select id="scanType">
+                                    <option value="syn">SYN Stealth (-sS)</option>
+                                    <option value="connect">TCP Connect (-sT)</option>
+                                    <option value="udp">UDP Scan (-sU)</option>
+                                    <option value="ack">ACK Scan (-sA)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Ports</label>
+                                <input type="text" id="ports" value="1-1000">
+                                <small>Use <code>-p-</code> for all 65535 ports (slow)</small>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>NSE Scripts</label>
+                                <select id="scripts">
+                                    <option value="none">None</option>
+                                    <option value="default">Default (safe)</option>
+                                    <option value="vuln">Vulnerability</option>
+                                    <option value="discovery">Discovery</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Script Args</label>
+                                <input type="text" id="scriptArgs" placeholder="http.useragent=CloudScan">
+                            </div>
+                        </div>
+                        <button id="scanBtn" class="scan-btn"><i class="fas fa-play"></i> Start Scan</button>
+                    </div>
+                </div>
+                <div id="liveResult" class="result-card hidden">
+                    <div class="result-header">
+                        <h3><i class="fas fa-chart-simple"></i> Scan Results</h3>
+                        <div id="scanStatus"></div>
+                    </div>
+                    <div id="resultContent"></div>
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="historyView" class="view hidden">
+                <div class="history-card">
+                    <h3><i class="fas fa-clock"></i> Your Recent Scans</h3>
+                    <div id="historyList">Loading...</div>
+                </div>
+            </div>
+
+            <!-- Documentation View -->
+            <div id="docsView" class="view hidden">
+                <div class="docs-card">
+                    <h3>Understanding Your Scan Results</h3>
+                    <p>Each open port is shown with a plain‑English explanation. For example:</p>
+                    <ul>
+                        <li><strong>Port 22 (SSH)</strong> – Used for secure remote server access.</li>
+                        <li><strong>Port 80 (HTTP)</strong> – Web server (unencrypted).</li>
+                        <li><strong>Port 443 (HTTPS)</strong> – Secure web server.</li>
+                    </ul>
+                    <p>If a port is <strong>filtered</strong>, a firewall may be blocking the scan.</p>
+                    <p>Scans run asynchronously – you can close the page and return later to see results in your history.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

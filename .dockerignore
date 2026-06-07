@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.dll
+*.exe
+.env
+cloudscan.db
+zenmap/
+nmap/
+*.log
+.DS_Store

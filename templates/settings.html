@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header"><i class="fas fa-cog"></i> Appearance</div>
+    <div class="card-body">
+        <h5>Theme preference</h5>
+        <div class="theme-selector">
+            <button class="theme-btn" data-theme="light"><i class="fas fa-sun"></i> Light</button>
+            <button class="theme-btn" data-theme="dark"><i class="fas fa-moon"></i> Dark</button>
+        </div>
+        <p class="text-muted mt-3">Your choice is saved automatically.</p>
+    </div>
+</div>
+{% endblock %}

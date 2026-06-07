@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Scan History{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header"><i class="fas fa-history"></i> All Scans</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-dark">
+                    <tr><th>Target</th><th>Type</th><th>Ports</th><th>Status</th><th>Date</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    {% for scan in scans %}
+                    <tr>
+                        <td>{{ scan.target }}</td>
+                        <td>{{ scan.scan_type }}</td>
+                        <td>{{ scan.ports }}</td>
+                        <td><span class="badge {% if scan.status == 'completed' %}bg-success{% elif scan.status == 'error' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ scan.status }}</span></td>
+                        <td>{{ scan.completed_at[:16] if scan.completed_at else '-' }}</td>
+                        <td><button class="btn btn-sm btn-outline-primary view-scan" data-id="{{ scan.id }}">View JSON</button></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="text-center">No scans yet</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="scanModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Scan Details</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><pre id="modalJson" style="background:#f4f4f4; padding:1rem; border-radius:12px;"></pre></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header"><i class="fas fa-terminal"></i> New Cloud Scan</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Target (IP or domain)</label>
+                    <input type="text" id="target" class="form-control" placeholder="e.g., scanme.nmap.org">
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Scan Technique</label>
+                        <select id="scanType" class="form-select">
+                            <option value="quick">Quick Scan (Fastest, top ports)</option>
+                            <option value="syn">SYN Stealth (-sS)</option>
+                            <option value="connect">TCP Connect (-sT)</option>
+                            <option value="udp">UDP Scan (-sU)</option>
+                            <option value="ack">ACK Scan (-sA)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Port Range</label>
+                        <input type="text" id="ports" class="form-control" value="1-1000">
+                        <small class="text-muted">Use -p- for all ports (slow)</small>
+                    </div>
+                </div>
+                <div class="mb-3 mt-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="detectTech">
+                        <label class="form-check-label">🔍 Detect Web Technologies (server, language, CMS)</label>
+                    </div>
+                    <small class="text-muted">Identifies Apache, Nginx, PHP, WordPress, etc. (adds ~5 sec)</small>
+                </div>
+                <button id="scanBtn" class="btn btn-primary w-100"><i class="fas fa-play"></i> Start Scan</button>
+                <div id="scanStatus" class="mt-2 small text-center text-muted"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="row g-3 mb-4">
+            <div class="col-md-4"><div class="stat-card"><div class="stat-number">{{ stats.total or 0 }}</div><div>Total Scans</div></div></div>
+            <div class="col-md-4"><div class="stat-card"><div class="stat-number">{{ stats.completed or 0 }}</div><div>Completed</div></div></div>
+            <div class="col-md-4"><div class="stat-card"><div class="stat-number">{{ (stats.total or 0) - (stats.completed or 0) }}</div><div>Pending</div></div></div>
+        </div>
+        <div class="card">
+            <div class="card-header"><i class="fas fa-clock"></i> Recent Scans</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-dark"><tr><th>Target</th><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+                        <tbody>
+                            {% for scan in recent_scans %}
+                            <tr>
+                                <td>{{ scan.target }}</td>
+                                <td>{{ scan.scan_type }}</td>
+                                <td><span class="badge {% if scan.status == 'completed' %}bg-success{% elif scan.status == 'error' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ scan.status }}</span></td>
+                                <td>{{ scan.completed_at[:16] if scan.completed_at else 'Pending' }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="4" class="text-center">No scans yet</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div id="liveResult" class="row mt-4 d-none">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><i class="fas fa-chart-line"></i> Latest Scan Result</div>
+            <div class="card-body" id="resultContent"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

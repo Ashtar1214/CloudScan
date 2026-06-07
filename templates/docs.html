@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Documentation{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header"><i class="fas fa-book"></i> Documentation</div>
+    <div class="card-body">
+        <h5>CloudScan – Cloud‑Based Network Scanner</h5>
+        <p>CloudScan runs Nmap on a remote server. No installation required.</p>
+        <h5>Understanding Scan Results</h5>
+        <ul>
+            <li><strong>Open port</strong> – A service is listening.</li>
+            <li><strong>Filtered</strong> – Firewall is blocking.</li>
+            <li><strong>Closed</strong> – No service.</li>
+        </ul>
+        <h5>Technology Detection</h5>
+        <p>When enabled, CloudScan identifies web servers (Apache, Nginx, IIS), programming languages (PHP, ASP.NET, Node.js), CMS (WordPress, Joomla, Drupal), and frameworks (Laravel, Django, React).</p>
+        <h5>Cloud Concepts</h5>
+        <ul><li>Elasticity – Asynchronous scanning, horizontal scaling ready.</li><li>Reliability – Health checks, persistent storage.</li><li>Resource Pooling – Docker containers share host resources.</li></ul>
+    </div>
+</div>
+{% endblock %}
