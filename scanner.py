@@ -17,25 +17,22 @@ def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tec
     if not re.match(r'^[a-zA-Z0-9\.\-]+$', target):
         return {"error": "Invalid target format"}
 
-    # First, check if host is reachable via ping or HTTP (simple)
-    is_reachable = False
+    # Check reachability via HTTP/HTTPS (for tech detection)
+    is_web_reachable = False
+    web_response = None
     try:
-        response = requests.get(f"http://{target}", timeout=5)
-        if response.status_code < 500:
-            is_reachable = True
-            log(f"Host {target} is reachable via HTTP (status {response.status_code})")
+        web_response = requests.get(f"http://{target}", timeout=5)
+        if web_response.status_code < 500:
+            is_web_reachable = True
     except:
-        pass
-    if not is_reachable:
         try:
-            response = requests.get(f"https://{target}", timeout=5)
-            if response.status_code < 500:
-                is_reachable = True
-                log(f"Host {target} is reachable via HTTPS (status {response.status_code})")
+            web_response = requests.get(f"https://{target}", timeout=5)
+            if web_response.status_code < 500:
+                is_web_reachable = True
         except:
             pass
 
-    # Build nmap command with -Pn to skip host discovery
+    # Build nmap command with -Pn
     if scan_type == "quick":
         cmd = ["nmap", "-sT", "-Pn", "-F", "-T4", target]
     else:
@@ -64,24 +61,20 @@ def run_advanced_scan_sync(target, scan_type="quick", ports="1-1000", detect_tec
         log(f"Subprocess error: {str(e)}")
         return {"error": f"Subprocess error: {str(e)}"}
 
-    # Parse XML
     result = parse_nmap_output(xml_output, target)
 
-    # If Nmap found no open ports but host is reachable via HTTP, still set status to up
-    if result.get("status") == "down" and is_reachable:
+    # Override status if web is reachable
+    if result.get("status") == "down" and is_web_reachable:
         result["status"] = "up"
-        result["ports"] = []  # keep empty but host is up
-        result["summary"]["open"] = 0
-        log("Host is reachable via HTTP/HTTPS, overriding Nmap's 'down' status.")
 
-    # Technology detection
+    # Technology detection (use HTTP response if whatweb fails)
     if detect_tech and result.get("status") == "up":
-        tech = detect_technologies(target)
+        tech = detect_technologies(target, web_response)
         result["technologies"] = tech
     else:
         result["technologies"] = None
 
-    log(f"Final result: status={result['status']}, open_ports={result['summary']['open']}")
+    log(f"Final result: status={result['status']}, open_ports={result['summary']['open']}, filtered_ports={result['summary']['filtered']}")
     return result
 
 def parse_nmap_output(xml_output, target):
@@ -122,7 +115,6 @@ def parse_nmap_xml(root, target):
     if status_elem is not None:
         result["status"] = status_elem.get("state", "unknown")
 
-    # If status is "up" but no ports, we still keep it up
     for port_elem in host_elem.findall("ports/port"):
         port_id = int(port_elem.get("portid"))
         protocol = port_elem.get("protocol")
@@ -145,6 +137,7 @@ def parse_nmap_xml(root, target):
         }
         result["ports"].append(port_info)
 
+        # Provide explanation even for filtered/closed?
         explanation = get_port_explanation(port_id, service_name)
         result["explanations"][f"{port_id}/{protocol}"] = explanation
 
@@ -158,14 +151,15 @@ def parse_nmap_xml(root, target):
 
     return result
 
-def detect_technologies(target):
+def detect_technologies(target, web_response=None):
     tech = {"web_server": None, "language": None, "cms": None, "frameworks": []}
     if not target.startswith(("http://", "https://")):
         url = "http://" + target
     else:
         url = target
+
+    # Method 1: try whatweb (if installed)
     try:
-        # Try whatweb first
         cmd = ["whatweb", "--json", url]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         if result.returncode == 0 and result.stdout:
@@ -191,8 +185,39 @@ def detect_technologies(target):
                         tech["cms"] = f"Drupal {version}".strip()
                     elif name_lower in ("laravel","django","react"):
                         tech["frameworks"].append(name)
+                return tech
     except Exception:
         pass
+
+    # Method 2: fallback using response headers
+    if web_response is None:
+        try:
+            web_response = requests.get(url, timeout=5, allow_redirects=True)
+        except:
+            pass
+    if web_response:
+        # Server header
+        server = web_response.headers.get("Server", "")
+        if server:
+            tech["web_server"] = server
+        # X-Powered-By
+        powered = web_response.headers.get("X-Powered-By", "")
+        if "PHP" in powered:
+            tech["language"] = "PHP"
+        elif "ASP" in powered:
+            tech["language"] = "ASP.NET"
+        # Content-Type
+        content_type = web_response.headers.get("Content-Type", "")
+        if "php" in content_type:
+            tech["language"] = "PHP"
+        # HTML meta generators
+        html = web_response.text.lower()
+        if "wordpress" in html:
+            tech["cms"] = "WordPress (detected via HTML)"
+        elif "joomla" in html:
+            tech["cms"] = "Joomla"
+        elif "drupal" in html:
+            tech["cms"] = "Drupal"
     return tech
 
 def get_port_explanation(port, service):
