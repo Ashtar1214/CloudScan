@@ -42,8 +42,7 @@ function pollResult(scanId) {
             document.getElementById('scanStatus').innerHTML = 'Completed ✓';
             scanBtn.disabled = false;
             scanBtn.innerHTML = '<i class="fas fa-play"></i> Start Scan';
-            // Reload to update recent scans list after a short delay
-            setTimeout(() => location.reload(), 2000);
+            // ✅ REMOVED: setTimeout(() => location.reload(), 2000);
         } else if (data.status === 'error') {
             clearInterval(pollInterval);
             document.getElementById('scanStatus').innerHTML = `Error: ${data.result?.error || 'Unknown'}`;
